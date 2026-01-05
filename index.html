@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AED Map</title>
+  
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <style>
+    /* Full page */
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Main container */
+    #app {
+      height: 100%;
+      display: flex;
+      flex-direction: row;
+    }
+
+    /* Sidebar (desktop) */
+    #sidebar {
+      display: flex;
+      flex-direction: column;
+      width: 280px;
+      padding: 15px;
+      background: #222;
+      color: #fff;
+      position: relative; /* needed for footer text positioning */
+    }
+
+    /* Scrollable AED List */
+    #aedListContainer {
+      flex: 1; /* take remaining space above buttons */
+      overflow-y: auto;
+      margin-bottom: 15px;
+    }
+
+    #aedList {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    #aedList li {
+      padding: 8px 12px;
+      margin-bottom: 6px;
+      background: #333;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      color: #fff;
+    }
+
+    #aedList li:hover {
+      background: #555;
+    }
+
+    /* Sidebar button container moved up a bit */
+    #sidebarButtons {
+      margin-bottom: 20px; /* move buttons up from bottom */
+      display: flex;
+      flex-direction: column;
+      gap: 10px; /* space between buttons */
+    }
+
+    /* Bottom-left text */
+    #sidebarFooter {
+      font-size: 12px;
+      color: #aaa;
+      position: absolute;
+      bottom: 5px;
+      left: 15px;
+    }
+
+    /* Map */
+    #map {
+      flex: 1;
+    }
+
+    /* Bottom bar (mobile only) */
+    #bottomBar {
+      display: none;
+      background: #222;
+      color: #fff;
+      padding: 10px;
+      height: 80px;
+      justify-content: space-around;
+      align-items: center;
+    }
+
+    #bottomBar button {
+      flex: 1;
+      margin: 0 5px;
+      padding: 12px;
+      border: none;
+      border-radius: 12px;
+      background: #444;
+      color: #fff;
+      font-size: 16px;
+    }
+
+    #bottomBar button:hover {
+      background: #666;
+    }
+
+    /* Mobile layout */
+    @media (max-width: 768px) {
+      #app {
+        flex-direction: column;
+      }
+
+      #sidebar {
+        display: none;
+      }
+
+      #map {
+        height: calc(100vh - 80px);
+      }
+
+      #bottomBar {
+        display: flex;
+      }
+    }
+
+    /* Sidebar buttons */
+    .sidebarBtn {
+      width: 100%;
+      padding: 12px;
+      margin-top: 0;
+      background: #444;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .sidebarBtn:hover {
+      background: #666;
+    }
+
+    @media (max-width: 768px) {
+      .sidebarBtn {
+        display: none;
+      }
+    }
+
+    /* Popup */
+    .popupOverlay {
+      position: fixed;
+      display: flex;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(3px);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .popupOverlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .popupContent {
+      position: relative;
+      background: #fff;
+      color: #000;
+      padding: 20px;
+      max-width: 400px;
+      border-radius: 16px;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+      transform: translateY(40px);
+      transition: transform 0.25s ease;
+    }
+
+    .popupOverlay.show .popupContent {
+      transform: translateY(0);
+    }
+
+    .closeBtn {
+      position: absolute;
+      top: 10px;
+      right: 14px;
+      background: none;
+      border: none;
+      font-size: 24px;
+      cursor: pointer;
+      padding: 0;
+      line-height: 1;
+      opacity: 0.7;
+      color: inherit;
+      transition: opacity 0.2s ease;
+    }
+
+    .closeBtn:hover {
+      opacity: 1;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .popupContent {
+        background: #222;
+        color: #fff;
+      }
+      
+      body,
+      #app,
+      #sidebar,
+      #bottomBar,
+      .popupContent {
+        font-family: "Ubuntu", sans-serif;
+      }
+
+      .leaflet-container,
+      .leaflet-control {
+        font-family: inherit !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="app">
+    <div id="sidebar">
+      <h3>The AED Map</h3>
+      <p>Find an AED, Right Here!</p>
+
+      <!-- Scrollable AED list -->
+      <div id="aedListContainer">
+        <ul id="aedList"></ul>
+      </div>
+
+      <!-- Button container -->
+      <div id="sidebarButtons">
+        <button id="aedInstructionBtn" class="sidebarBtn">AED Instructions</button>
+        <button id="sidebarCreditsBtn" class="sidebarBtn">Credits & Info</button>
+      </div>
+
+      <!-- Bottom-left text -->
+      <div id="sidebarFooter">Last Updated: January 2nd, 2026</div>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="bottomBar">
+      <button id="aedListBtn">AED List</button>
+      <button id="creditsBtn">Credits & Info</button>
+    </div>
+  </div>
+
+  <!-- Credits Popup -->
+  <div id="creditsPopup" class="popupOverlay">
+    <div id="creditsPopupContent" class="popupContent">
+      <button id="closeCreditsBtn" class="closeBtn">×</button>
+      <h2>Credits & Info</h2>
+      <p>This website was a project for a class, it's meant to assist people in finding Defibrillators in Friday Harbor.</p>
+      <ul>
+        <li><a href="https://leafletjs.com/" target="_blank">Leaflet Map Provider</a></li>
+        <li><a href="https://github.com/PikaCodes/AEDPinMap" target="_blank">Github Repository</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- AED Instructions Popup -->
+  <div id="aedInstructionPopup" class="popupOverlay">
+    <div id="aedInstructionPopupContent" class="popupContent">
+      <button id="closeAedInstructionBtn" class="closeBtn">×</button>
+      <h2>AED Instructions</h2>
+      <ol>
+        <li>Turn on the AED.</li>
+        <li>Attach pads to the patient’s chest.</li>
+        <li>Follow the AED voice prompts.</li>
+        <li>Continue until help arrives or the patient recovers.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="locations.js"></script>
+  <script>
+  // Initialize map
+  const map = L.map('map').setView([48.53195405368866, -123.02241818509226], 15);
+
+  // Add OpenStreetMap tiles
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19
+  }).addTo(map);
+
+  // AED list container
+  const aedList = document.getElementById('aedList');
+
+  // Add markers from locations.js and populate list
+  AED_LOCATIONS.forEach(loc => {
+    // Skip unwanted dummy pins
+    if (loc.name === "PIN TEST 1" || loc.name === "Hi") return;
+
+    const marker = L.marker(loc.coords)
+      .addTo(map)
+      .bindPopup(`<b>${loc.name}</b><br>${loc.description}`);
+
+    // Add list item
+    const li = document.createElement('li');
+    li.textContent = loc.name;
+    li.addEventListener('click', () => {
+      map.setView(loc.coords, 17); // zoom in closer
+      marker.openPopup();
+    });
+    aedList.appendChild(li);
+  });
+
+  // Credits popup logic
+  const creditsBtn = document.getElementById('creditsBtn');
+  const sidebarCreditsBtn = document.getElementById('sidebarCreditsBtn');
+  const creditsPopup = document.getElementById('creditsPopup');
+  const closeCreditsBtn = document.getElementById('closeCreditsBtn');
+
+  creditsBtn.addEventListener('click', () => {
+    creditsPopup.classList.add('show');
+  });
+
+  sidebarCreditsBtn.addEventListener('click', () => {
+    creditsPopup.classList.add('show');
+  });
+
+  closeCreditsBtn.addEventListener('click', () => {
+    creditsPopup.classList.remove('show');
+  });
+
+  creditsPopup.addEventListener('click', (e) => {
+    if(e.target === creditsPopup) {
+      creditsPopup.classList.remove('show');
+    }
+  });
+
+  // AED List button
+  document.getElementById('aedListBtn').addEventListener('click', () => {
+    alert('Show AED List panel');
+  });
+
+  // AED Instructions button logic
+  const aedInstructionBtn = document.getElementById('aedInstructionBtn');
+  const aedInstructionPopup = document.getElementById('aedInstructionPopup');
+  const closeAedInstructionBtn = document.getElementById('closeAedInstructionBtn');
+
+  aedInstructionBtn.addEventListener('click', () => {
+    aedInstructionPopup.classList.add('show');
+  });
+
+  closeAedInstructionBtn.addEventListener('click', () => {
+    aedInstructionPopup.classList.remove('show');
+  });
+
+  aedInstructionPopup.addEventListener('click', (e) => {
+    if(e.target === aedInstructionPopup) {
+      aedInstructionPopup.classList.remove('show');
+    }
+  });
+</script>
+
+
+</body>
+</html>
